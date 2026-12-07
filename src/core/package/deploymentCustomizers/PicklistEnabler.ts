@@ -96,9 +96,7 @@ export default class PicklistEnabler implements DeploymentCustomizer {
 
                         let valueInfo: { [key: string]: string } = {};
                         valueInfo.fullName = value['valueName'];
-                        decodeURIComponent(valueInfo.fullName);
                         valueInfo.label = value['label'];
-                        decodeURIComponent(valueInfo.label);
                         valueInfo.default = value['default'] && value['default'] === true ? 'true' : 'false';
                         picklistValueInOrg.push(valueInfo);
                     }
@@ -125,7 +123,15 @@ export default class PicklistEnabler implements DeploymentCustomizer {
                     ));
 
                     if (!isPickListIdentical) {
-                        await limiter.schedule(() => this.deployPicklist(picklistInOrg, picklistValueSource, sfpOrg.getConnection(), logger));
+                        await limiter.schedule(() =>
+                            this.deployPicklist(
+                                picklistInOrg,
+                                picklistValueSource,
+                                this.getValueSettingsSource(customField),
+                                sfpOrg.getConnection(),
+                                logger
+                            )
+                        );
                     } else {
                         SFPLogger.log(
                             `Picklist for custom field ${objName}.${picklistName} is identical to the source.No deployment`,
@@ -181,9 +187,9 @@ export default class PicklistEnabler implements DeploymentCustomizer {
                 //ignore inactive values from source
                 if (!value?.isActive || value?.isActive == 'true') {
                     picklistValueSet.push({
-                        fullName: value['fullName'] ? decodeURI(value['fullName']) : value['fullName'],
+                        fullName: this.safeDecodeURI(value['fullName']),
                         default: value.default,
-                        label: value['label'] ? decodeURI(value['label']) : value['label'],
+                        label: this.safeDecodeURI(value['label']),
                     });
                 }
             }
@@ -191,13 +197,34 @@ export default class PicklistEnabler implements DeploymentCustomizer {
             //ignore inactive values from source
             if (!values?.isActive || values?.isActive == 'true') {
                 picklistValueSet.push({
-                    fullName: values['fullName'] ? decodeURI(values['fullName']) : values['fullName'],
+                    fullName: this.safeDecodeURI(values['fullName']),
                     default: values.default,
-                    label: values['label'] ? decodeURI(values['label']) : values['label'],
+                    label: this.safeDecodeURI(values['label']),
                 });
             }
         }
         return picklistValueSet;
+    }
+
+    // Values such as '30%' are not valid URI sequences and make decodeURI throw
+    private safeDecodeURI(value: string): string {
+        if (!value) return value;
+        try {
+            return decodeURI(value);
+        } catch (error) {
+            return value;
+        }
+    }
+
+    // Keep dependent picklist mappings from source; an empty list clears them in the target org
+    private getValueSettingsSource(customField: any): { controllingFieldValue: string[]; valueName: string }[] {
+        let valueSettings = customField.valueSet?.valueSettings;
+        if (!valueSettings) return [];
+        if (!Array.isArray(valueSettings)) valueSettings = [valueSettings];
+        return valueSettings.map((valueSetting) => ({
+            controllingFieldValue: [].concat(valueSetting.controllingFieldValue ?? []),
+            valueName: valueSetting.valueName,
+        }));
     }
 
     private arePicklistsIdentical(picklistValueInOrg: any[], picklistValueSource: any[]): boolean {
@@ -214,13 +241,19 @@ export default class PicklistEnabler implements DeploymentCustomizer {
         );
     }
 
-    private async deployPicklist(picklistInOrg: any, picklistValueSource: any, conn: Connection, logger: Logger) {
+    private async deployPicklist(
+        picklistInOrg: any,
+        picklistValueSource: any,
+        valueSettingsSource: { controllingFieldValue: string[]; valueName: string }[],
+        conn: Connection,
+        logger: Logger
+    ) {
         //empty the the old value set
         picklistInOrg.Metadata.valueSet.valueSetDefinition.value = [];
         picklistValueSource.map((value) => {
             picklistInOrg.Metadata.valueSet.valueSetDefinition.value.push(value);
         });
-        picklistInOrg.Metadata.valueSet.valueSettings = [];
+        picklistInOrg.Metadata.valueSet.valueSettings = valueSettingsSource;
 
         let picklistToDeploy: any;
         picklistToDeploy = {
