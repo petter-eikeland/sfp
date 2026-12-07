@@ -310,8 +310,9 @@ export abstract class InstallPackage {
         SFPLogger.log(`Executing Post Deployers`, LoggerLevel.INFO, this.logger);
 
         //Gather componentSet
+        // Absolute path: SDR's default '**/.*' ignore matches the relative '.sfpowerscripts/...' artifact path and returns no components
         let componentSet = ComponentSet.fromSource(
-            path.join(this.sfpPackage.projectDirectory, this.sfpPackage.packageDirectory)
+            path.resolve(this.sfpPackage.projectDirectory, this.sfpPackage.packageDirectory)
         );
 
         for (const postDeployer of PostDeployersRegistry.getPostDeployers()) {
@@ -357,8 +358,9 @@ export abstract class InstallPackage {
         SFPLogger.log(`Executing Pre Deployers`, LoggerLevel.INFO, this.logger);
 
         //Gather componentSet
+        // Absolute path: SDR's default '**/.*' ignore matches the relative '.sfpowerscripts/...' artifact path and returns no components
         let componentSet = ComponentSet.fromSource(
-            path.join(this.sfpPackage.projectDirectory, this.sfpPackage.packageDirectory)
+            path.resolve(this.sfpPackage.projectDirectory, this.sfpPackage.packageDirectory)
         );
 
         let analyzers = AnalyzerRegistry.getAnalyzers();
